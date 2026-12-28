@@ -74,8 +74,16 @@ public final class BacktestEngine {
     }
 
     public BacktestResult run(Money initial, RiskParameters rp, SuccessCriteria criteria) {
+        return run(initial, rp, criteria, data.tradingDays());
+    }
+
+    /**
+     * Run over an explicit subset/window of trading days (used by walk-forward). History lookback
+     * still reaches before the window for indicator warm-up; the window only bounds which days may
+     * trade, so each fold starts flat with its own capital.
+     */
+    public BacktestResult run(Money initial, RiskParameters rp, SuccessCriteria criteria, List<LocalDate> days) {
         List<Instrument> universe = data.instruments();
-        List<LocalDate> days = data.tradingDays();
 
         Portfolio portfolio = Portfolio.start(initial);
         Map<Instrument, Bracket> brackets = new HashMap<>();

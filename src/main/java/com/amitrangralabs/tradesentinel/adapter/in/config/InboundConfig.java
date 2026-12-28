@@ -1,13 +1,22 @@
 package com.amitrangralabs.tradesentinel.adapter.in.config;
 
 import com.amitrangralabs.tradesentinel.adapter.in.BacktestRunner;
+import com.amitrangralabs.tradesentinel.adapter.in.WalkForwardRunner;
+import com.amitrangralabs.tradesentinel.adapter.out.NoOpAuditLog;
 import com.amitrangralabs.tradesentinel.domain.object.Money;
+import com.amitrangralabs.tradesentinel.domain.object.ParameterSet;
 import com.amitrangralabs.tradesentinel.domain.object.RiskParameters;
 import com.amitrangralabs.tradesentinel.domain.object.SuccessCriteria;
+import com.amitrangralabs.tradesentinel.domain.object.WalkForwardParameters;
 import com.amitrangralabs.tradesentinel.domain.service.BacktestEngine;
+import com.amitrangralabs.tradesentinel.domain.service.BacktestEngineFactory;
 import com.amitrangralabs.tradesentinel.domain.service.DailyCycle;
 import com.amitrangralabs.tradesentinel.domain.service.ExitPolicy;
+import com.amitrangralabs.tradesentinel.domain.service.MovingAverageCrossStrategy;
+import com.amitrangralabs.tradesentinel.domain.service.RiskGate;
 import com.amitrangralabs.tradesentinel.domain.service.ScorecardCalculator;
+import com.amitrangralabs.tradesentinel.domain.service.StrategyEngine;
+import com.amitrangralabs.tradesentinel.domain.service.WalkForwardEngine;
 import com.amitrangralabs.tradesentinel.port.AuditLog;
 import com.amitrangralabs.tradesentinel.port.BrokerGateway;
 import com.amitrangralabs.tradesentinel.port.MarketDataProvider;
@@ -16,7 +25,11 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 
-/** Explicit wiring of the inbound driver and the backtest engine that orchestrates domain + ports. */
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+/** Explicit wiring of the inbound drivers (backtest and walk-forward) and the engines they run. */
 @Configuration(proxyBeanMethods = false)
 public class InboundConfig {
 
@@ -45,7 +58,82 @@ public class InboundConfig {
             BrokerGateway brokerGateway,
             Money initialCapital,
             RiskParameters riskParameters,
-            SuccessCriteria successCriteria) {
-        return new BacktestRunner(backtestEngine, brokerGateway, initialCapital, riskParameters, successCriteria);
+            SuccessCriteria successCriteria,
+            Environment env) {
+        boolean active = !"walk-forward".equalsIgnoreCase(env.getProperty("trade-sentinel.mode", "backtest"));
+        return new BacktestRunner(active, backtestEngine, brokerGateway, initialCapital, riskParameters, successCriteria);
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Walk-forward
+    // ---------------------------------------------------------------------------------------------
+
+    /** Builds a backtest engine per parameter set, sharing data/broker/exit/risk; audit is silenced. */
+    @Bean
+    public BacktestEngineFactory backtestEngineFactory(
+            MarketDataProvider marketDataProvider,
+            BrokerGateway brokerGateway,
+            ExitPolicy exitPolicy,
+            ScorecardCalculator scorecardCalculator,
+            RiskGate riskGate,
+            Environment env) {
+        int lookback = env.getProperty("trade-sentinel.lookback", Integer.class, 60);
+        AuditLog silent = new NoOpAuditLog();
+        return parameters -> {
+            MovingAverageCrossStrategy strategy = new MovingAverageCrossStrategy(
+                    parameters.fast(), parameters.slow(),
+                    parameters.stopPct(), parameters.targetPct(), parameters.winPrior());
+            DailyCycle cycle = new DailyCycle(new StrategyEngine(List.of(strategy)), riskGate);
+            return new BacktestEngine(marketDataProvider, brokerGateway, cycle, exitPolicy,
+                    silent, scorecardCalculator, lookback);
+        };
+    }
+
+    @Bean
+    public WalkForwardParameters walkForwardParameters(Environment env) {
+        int inSample = env.getProperty("trade-sentinel.walk-forward.in-sample-bars", Integer.class, 252);
+        int outOfSample = env.getProperty("trade-sentinel.walk-forward.out-of-sample-bars", Integer.class, 63);
+        int[] fasts = ints(env.getProperty("trade-sentinel.walk-forward.fast-set", "5,10,20"));
+        int[] slows = ints(env.getProperty("trade-sentinel.walk-forward.slow-set", "50,100,200"));
+        double stop = env.getProperty("trade-sentinel.strategy.stop-pct", Double.class, 0.04);
+        double target = env.getProperty("trade-sentinel.strategy.target-pct", Double.class, 0.08);
+        double win = env.getProperty("trade-sentinel.strategy.win-prior", Double.class, 0.45);
+
+        List<ParameterSet> grid = new ArrayList<>();
+        for (int fast : fasts) {
+            for (int slow : slows) {
+                if (fast < slow) {
+                    grid.add(new ParameterSet(fast, slow, stop, target, win));
+                }
+            }
+        }
+        return new WalkForwardParameters(inSample, outOfSample, grid);
+    }
+
+    @Bean
+    public WalkForwardEngine walkForwardEngine(
+            MarketDataProvider marketDataProvider,
+            BacktestEngineFactory backtestEngineFactory,
+            ScorecardCalculator scorecardCalculator) {
+        return new WalkForwardEngine(marketDataProvider, backtestEngineFactory, scorecardCalculator);
+    }
+
+    @Bean
+    public WalkForwardRunner walkForwardRunner(
+            WalkForwardEngine walkForwardEngine,
+            Money initialCapital,
+            RiskParameters riskParameters,
+            SuccessCriteria successCriteria,
+            WalkForwardParameters walkForwardParameters,
+            Environment env) {
+        boolean active = "walk-forward".equalsIgnoreCase(env.getProperty("trade-sentinel.mode", "backtest"));
+        return new WalkForwardRunner(active, walkForwardEngine, initialCapital, riskParameters,
+                successCriteria, walkForwardParameters);
+    }
+
+    private static int[] ints(String csv) {
+        return Arrays.stream(csv.split(","))
+                .map(String::trim).filter(s -> !s.isEmpty())
+                .mapToInt(Integer::parseInt).toArray();
     }
 }

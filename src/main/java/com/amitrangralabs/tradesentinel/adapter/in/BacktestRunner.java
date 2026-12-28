@@ -21,6 +21,7 @@ public final class BacktestRunner implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger("trade-sentinel");
 
+    private final boolean active;
     private final BacktestEngine engine;
     private final BrokerGateway broker;
     private final Money initialCapital;
@@ -28,11 +29,13 @@ public final class BacktestRunner implements ApplicationRunner {
     private final SuccessCriteria criteria;
 
     public BacktestRunner(
+            boolean active,
             BacktestEngine engine,
             BrokerGateway broker,
             Money initialCapital,
             RiskParameters risk,
             SuccessCriteria criteria) {
+        this.active = active;
         this.engine = engine;
         this.broker = broker;
         this.initialCapital = initialCapital;
@@ -42,6 +45,9 @@ public final class BacktestRunner implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
+        if (!active) {
+            return;
+        }
         log.info("trade-sentinel backtest — venue={}, capital={}, riskPerTrade={}%, minEdge/risk={}",
                 broker.name(), initialCapital, risk.riskPerTradePct() * 100.0, risk.minEdgeOverRisk());
 

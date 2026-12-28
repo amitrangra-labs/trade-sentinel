@@ -72,6 +72,34 @@ Data source is selectable:
   fetch to disk; later runs read the cache (reproducible and offline). CI stays on `csv`, so it never
   touches the network.
 
+## Walk-forward validation
+
+A single backtest — even on real data — overstates what you'd actually get, because you tuned the
+parameters on the same history you're judging. Walk-forward analysis fixes that: optimise parameters
+on an in-sample window, evaluate the chosen parameters **untouched** on the next out-of-sample
+window, roll forward, and stitch the out-of-sample results together.
+
+```bash
+mvn spring-boot:run -Dspring-boot.run.arguments="--trade-sentinel.mode=walk-forward --trade-sentinel.data-source=yahoo --trade-sentinel.yahoo.symbols=AAPL,MSFT,SPY --trade-sentinel.yahoo.cache-path=data/yahoo-bars.csv"
+```
+
+The result is a lesson in why this matters. On the same AAPL/MSFT/SPY data where a single backtest
+*passed* (+9.2%), walk-forward reports:
+
+```
+ OOS window             chosen params            OOS P&L   trades
+ 2024-01-04→2024-04-04  ma 5/50 ...               -84.39        1
+ 2024-04-05→2024-07-05  ma 20/50 ...               91.23        2
+ 2024-07-08→2024-10-03  ma 10/50 ...             -143.12        2
+ 2024-10-04→2024-12-31  ma 5/50 ...                69.09        2
+ aggregate out-of-sample : -0.43% return, profit factor 0.81, FAIL
+ walk-forward efficiency : -28%
+```
+
+The in-sample edge didn't survive — it *inverted* (negative efficiency), and the "best" parameters
+flip every fold. That instability is the signature of overfitting. The single-run PASS was the
+optimiser fitting noise; walk-forward is what catches it.
+
 ## Architecture
 
 Strict hexagonal, framework-free domain, explicit Spring wiring only (no stereotype annotations, no
@@ -105,8 +133,9 @@ drop in behind the same `BrokerGateway` for Stage 4.
 ## Status
 
 Stage 1 complete: event-driven backtester, risk gate, fixed & trailing exits, cooldown re-entry
-policy, pessimistic cost model, scorecard, the paper-broker seam, and a **keyless Yahoo Finance daily
-data adapter** (with disk caching) behind `MarketDataProvider` — 33 tests, CI green.
+policy, pessimistic cost model, scorecard, the paper-broker seam, a **keyless Yahoo Finance daily
+data adapter** (with disk caching), and a **walk-forward (out-of-sample) harness** with walk-forward
+efficiency — 35 tests, CI green.
 
 > A run on real 2023–2024 data for a few large-caps will often show a *passing* scorecard. Resist the
 > excitement: two years of a tech-led bull market is a single favourable regime on hand-picked
