@@ -1,6 +1,7 @@
 package com.amitrangralabs.tradesentinel.adapter.in.config;
 
 import com.amitrangralabs.tradesentinel.adapter.in.BacktestRunner;
+import com.amitrangralabs.tradesentinel.adapter.in.OverfittingRunner;
 import com.amitrangralabs.tradesentinel.adapter.in.WalkForwardRunner;
 import com.amitrangralabs.tradesentinel.adapter.out.NoOpAuditLog;
 import com.amitrangralabs.tradesentinel.domain.object.Money;
@@ -13,6 +14,7 @@ import com.amitrangralabs.tradesentinel.domain.service.BacktestEngineFactory;
 import com.amitrangralabs.tradesentinel.domain.service.DailyCycle;
 import com.amitrangralabs.tradesentinel.domain.service.ExitPolicy;
 import com.amitrangralabs.tradesentinel.domain.service.MovingAverageCrossStrategy;
+import com.amitrangralabs.tradesentinel.domain.service.OverfittingEngine;
 import com.amitrangralabs.tradesentinel.domain.service.RiskGate;
 import com.amitrangralabs.tradesentinel.domain.service.ScorecardCalculator;
 import com.amitrangralabs.tradesentinel.domain.service.StrategyEngine;
@@ -60,7 +62,7 @@ public class InboundConfig {
             RiskParameters riskParameters,
             SuccessCriteria successCriteria,
             Environment env) {
-        boolean active = !"walk-forward".equalsIgnoreCase(env.getProperty("trade-sentinel.mode", "backtest"));
+        boolean active = "backtest".equalsIgnoreCase(env.getProperty("trade-sentinel.mode", "backtest"));
         return new BacktestRunner(active, backtestEngine, brokerGateway, initialCapital, riskParameters, successCriteria);
     }
 
@@ -129,6 +131,29 @@ public class InboundConfig {
         boolean active = "walk-forward".equalsIgnoreCase(env.getProperty("trade-sentinel.mode", "backtest"));
         return new WalkForwardRunner(active, walkForwardEngine, initialCapital, riskParameters,
                 successCriteria, walkForwardParameters);
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Overfitting diagnostics (Deflated Sharpe Ratio + Probability of Backtest Overfitting)
+    // ---------------------------------------------------------------------------------------------
+
+    @Bean
+    public OverfittingEngine overfittingEngine(BacktestEngineFactory backtestEngineFactory) {
+        return new OverfittingEngine(backtestEngineFactory);
+    }
+
+    @Bean
+    public OverfittingRunner overfittingRunner(
+            OverfittingEngine overfittingEngine,
+            Money initialCapital,
+            RiskParameters riskParameters,
+            SuccessCriteria successCriteria,
+            WalkForwardParameters walkForwardParameters,
+            Environment env) {
+        boolean active = "overfitting".equalsIgnoreCase(env.getProperty("trade-sentinel.mode", "backtest"));
+        int partitions = env.getProperty("trade-sentinel.overfitting.partitions", Integer.class, 10);
+        return new OverfittingRunner(active, overfittingEngine, initialCapital, riskParameters,
+                successCriteria, walkForwardParameters, partitions);
     }
 
     private static int[] ints(String csv) {

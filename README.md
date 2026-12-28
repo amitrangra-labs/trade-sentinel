@@ -100,6 +100,35 @@ The in-sample edge didn't survive — it *inverted* (negative efficiency), and t
 flip every fold. That instability is the signature of overfitting. The single-run PASS was the
 optimiser fitting noise; walk-forward is what catches it.
 
+## Overfitting diagnostics (Deflated Sharpe & PBO)
+
+Walk-forward shows a strategy doesn't generalise. These two put a *number* on *why* — the risk that
+you fooled yourself by trying many configurations. Both are from Bailey & López de Prado.
+
+- **Deflated Sharpe Ratio (DSR)** — the probability a Sharpe is real after adjusting for how many
+  configs were tried, the sample length, and non-normality (skew/fat tails). Want > 0.95.
+- **Probability of Backtest Overfitting (PBO)** — via combinatorially-symmetric cross-validation:
+  the fraction of train/test splits where the in-sample winner lands below the out-of-sample median.
+  Want < 0.5.
+
+```bash
+mvn spring-boot:run -Dspring-boot.run.arguments="--trade-sentinel.mode=overfitting --trade-sentinel.data-source=yahoo --trade-sentinel.yahoo.symbols=AAPL,MSFT,SPY --trade-sentinel.yahoo.cache-path=data/yahoo-bars.csv"
+```
+
+On the same grid, the best config's annualised Sharpe of **0.73** looks respectable — until you deflate it:
+
+```
+ best by Sharpe        : ma 10/50 stop 4%/tgt 8%
+ Sharpe (annualised)   : 0.73
+ skew / kurtosis       : -1.52 / 15.00     (crash-prone: left-skewed, very fat tails)
+ Deflated Sharpe Ratio : 0.661             (want > 0.95  -> not significant)
+ P(backtest overfit)   : 0.37              (want < 0.50)
+ READ                  : likely overfit — treat the apparent edge as noise
+```
+
+A naive reader stops at "Sharpe 0.73, ship it." DSR accounts for the nine configs tried and the fat
+tails and says the edge is indistinguishable from luck. That gap is the entire point of the project.
+
 ## Architecture
 
 Strict hexagonal, framework-free domain, explicit Spring wiring only (no stereotype annotations, no
@@ -134,8 +163,9 @@ drop in behind the same `BrokerGateway` for Stage 4.
 
 Stage 1 complete: event-driven backtester, risk gate, fixed & trailing exits, cooldown re-entry
 policy, pessimistic cost model, scorecard, the paper-broker seam, a **keyless Yahoo Finance daily
-data adapter** (with disk caching), and a **walk-forward (out-of-sample) harness** with walk-forward
-efficiency — 35 tests, CI green.
+data adapter** (with disk caching), a **walk-forward (out-of-sample) harness** with walk-forward
+efficiency, and **overfitting diagnostics** (Deflated Sharpe Ratio + Probability of Backtest
+Overfitting via CSCV) — 49 tests, CI green.
 
 > A run on real 2023–2024 data for a few large-caps will often show a *passing* scorecard. Resist the
 > excitement: two years of a tech-led bull market is a single favourable regime on hand-picked
