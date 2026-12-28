@@ -61,8 +61,16 @@ mvn spring-boot:run
 
 Everything is configured in [`application.properties`](src/main/resources/application.properties):
 initial capital, the risk budget, the strategy, the exit policy, trading costs, and the success
-criteria. Point it at your own data with `trade-sentinel.data-path=/path/to/bars.csv`
-(`symbol,date,open,high,low,close,volume`).
+criteria.
+
+Data source is selectable:
+
+- `trade-sentinel.data-source=csv` (default) — the bundled synthetic sample, or your own CSV via
+  `trade-sentinel.data-path=/path/to/bars.csv` (`symbol,date,open,high,low,close,volume`).
+- `trade-sentinel.data-source=yahoo` — real daily bars fetched keyless from Yahoo Finance for
+  `trade-sentinel.yahoo.symbols=AAPL,MSFT,SPY`. Set `trade-sentinel.yahoo.cache-path` to cache the
+  fetch to disk; later runs read the cache (reproducible and offline). CI stays on `csv`, so it never
+  touches the network.
 
 ## Architecture
 
@@ -97,7 +105,14 @@ drop in behind the same `BrokerGateway` for Stage 4.
 ## Status
 
 Stage 1 complete: event-driven backtester, risk gate, fixed & trailing exits, cooldown re-entry
-policy, pessimistic cost model, scorecard, and the paper-broker seam — 30 tests, CI green.
+policy, pessimistic cost model, scorecard, the paper-broker seam, and a **keyless Yahoo Finance daily
+data adapter** (with disk caching) behind `MarketDataProvider` — 33 tests, CI green.
+
+> A run on real 2023–2024 data for a few large-caps will often show a *passing* scorecard. Resist the
+> excitement: two years of a tech-led bull market is a single favourable regime on hand-picked
+> survivors — the textbook regime/selection bias from [docs/DESIGN.md](docs/DESIGN.md). It is a demo
+> that the pipeline works on real data, not evidence of edge. That needs multiple regimes, a proper
+> universe, and a holdout.
 
 ## License
 

@@ -4,7 +4,11 @@ import com.amitrangralabs.tradesentinel.adapter.out.BacktestBroker;
 import com.amitrangralabs.tradesentinel.adapter.out.CsvMarketDataProvider;
 import com.amitrangralabs.tradesentinel.adapter.out.PaperBroker;
 import com.amitrangralabs.tradesentinel.adapter.out.Slf4jAuditLog;
+import com.amitrangralabs.tradesentinel.adapter.out.YahooChartParser;
+import com.amitrangralabs.tradesentinel.adapter.out.YahooFinanceClient;
+import com.amitrangralabs.tradesentinel.adapter.out.YahooMarketDataProvider;
 import com.amitrangralabs.tradesentinel.domain.object.CostModel;
+import com.amitrangralabs.tradesentinel.domain.object.Instrument;
 import com.amitrangralabs.tradesentinel.domain.object.Money;
 import com.amitrangralabs.tradesentinel.port.AuditLog;
 import com.amitrangralabs.tradesentinel.port.BrokerGateway;
@@ -14,7 +18,13 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
+import java.util.Arrays;
+import java.util.List;
 
 /**
  * Explicit wiring of the outbound adapters. Swap the {@code trade-sentinel.broker} property between
@@ -33,17 +43,61 @@ public class OutboundConfig {
     }
 
     /**
-     * Price history. {@code trade-sentinel.data-path} (a filesystem CSV) takes precedence; otherwise
-     * {@code trade-sentinel.data-resource} is loaded from the classpath.
+     * Price history. {@code trade-sentinel.data-source} selects the venue:
+     * <ul>
+     *   <li>{@code csv} (default) — {@code data-path} (filesystem) if set, else {@code data-resource}
+     *       from the classpath;</li>
+     *   <li>{@code yahoo} — fetch real daily bars for {@code yahoo.symbols}. If {@code yahoo.cache-path}
+     *       exists it is read instead of fetching; after a fetch the data is written there, so repeat
+     *       runs are reproducible and offline.</li>
+     * </ul>
      */
     @Bean
     public MarketDataProvider marketDataProvider(Environment env) {
+        if ("yahoo".equalsIgnoreCase(env.getProperty("trade-sentinel.data-source", "csv"))) {
+            return loadYahoo(env);
+        }
         String path = env.getProperty("trade-sentinel.data-path");
         if (path != null && !path.isBlank()) {
             return CsvMarketDataProvider.fromPath(Path.of(path));
         }
-        String resource = env.getProperty("trade-sentinel.data-resource", "sample-bars.csv");
-        return CsvMarketDataProvider.fromClasspath(resource);
+        return CsvMarketDataProvider.fromClasspath(env.getProperty("trade-sentinel.data-resource", "sample-bars.csv"));
+    }
+
+    private MarketDataProvider loadYahoo(Environment env) {
+        String cache = env.getProperty("trade-sentinel.yahoo.cache-path");
+        if (cache != null && !cache.isBlank() && Files.exists(Path.of(cache))) {
+            return CsvMarketDataProvider.fromPath(Path.of(cache));
+        }
+        List<Instrument> symbols = Arrays.stream(env.getProperty("trade-sentinel.yahoo.symbols", "").split(","))
+                .map(String::trim).filter(s -> !s.isEmpty()).map(Instrument::of).toList();
+        if (symbols.isEmpty()) {
+            throw new IllegalStateException("trade-sentinel.data-source=yahoo requires trade-sentinel.yahoo.symbols");
+        }
+        LocalDate to = parseDateOr(env.getProperty("trade-sentinel.yahoo.to"), LocalDate.now());
+        LocalDate from = parseDateOr(env.getProperty("trade-sentinel.yahoo.from"), to.minusYears(2));
+
+        YahooMarketDataProvider provider = YahooMarketDataProvider.fetch(
+                new YahooFinanceClient(), new YahooChartParser(), symbols, from, to);
+        if (cache != null && !cache.isBlank()) {
+            writeCache(Path.of(cache), provider.toCsv());
+        }
+        return provider;
+    }
+
+    private static LocalDate parseDateOr(String value, LocalDate fallback) {
+        return (value == null || value.isBlank()) ? fallback : LocalDate.parse(value.trim());
+    }
+
+    private static void writeCache(Path path, String csv) {
+        try {
+            if (path.getParent() != null) {
+                Files.createDirectories(path.getParent());
+            }
+            Files.writeString(path, csv);
+        } catch (IOException e) {
+            throw new UncheckedIOException("failed writing Yahoo cache " + path, e);
+        }
     }
 
     @Bean

@@ -1,0 +1,27 @@
+{
+  "chart": {
+    "result": [
+      {
+        "meta": {
+          "currency": "USD",
+          "symbol": "AAPL",
+          "exchangeTimezoneName": "America/New_York",
+          "regularMarketPrice": 194.27
+        },
+        "timestamp": [1704207600, 1704294000, 1704380400, 1704639600],
+        "indicators": {
+          "quote": [
+            {
+              "open": [187.15, 184.22, 182.15, null],
+              "high": [188.44, 185.88, 183.09, 186.0],
+              "low": [183.89, 183.43, 180.88, 184.1],
+              "close": [185.64, 184.25, 181.91, 185.56],
+              "volume": [82488700, 58414500, 71983600, 62303300]
+            }
+          ]
+        }
+      }
+    ],
+    "error": null
+  }
+}

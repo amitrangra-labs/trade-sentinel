@@ -42,6 +42,17 @@ class CsvMarketDataProviderTest {
     }
 
     @Test
+    void csvRoundTripsThroughToCsv() {
+        CsvMarketDataProvider original = provider();
+        CsvMarketDataProvider reloaded = CsvMarketDataProvider.fromLines(List.of(original.toCsv().split("\n")));
+        assertEquals(original.tradingDays(), reloaded.tradingDays());
+        assertEquals(original.instruments(), reloaded.instruments());
+        assertEquals(
+                original.bar(XYZ, LocalDate.of(2024, 1, 4)).orElseThrow().close(),
+                reloaded.bar(XYZ, LocalDate.of(2024, 1, 4)).orElseThrow().close());
+    }
+
+    @Test
     void exposesUniverseAndTradingDays() {
         CsvMarketDataProvider p = provider();
         assertEquals(List.of(XYZ), p.instruments());
