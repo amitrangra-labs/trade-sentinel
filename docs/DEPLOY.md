@@ -64,13 +64,28 @@ To run it immediately rather than waiting for the schedule, use **Trigger Run** 
 - **This is paper only** — a simulated broker, no real orders, no real money. Connecting a live broker
   is a separate, deliberate step (a future `LiveBroker` behind the `BrokerGateway` port).
 
-## Prefer not to pay? Run it locally
+## Free alternative: run it daily on your Mac
 
-The same daily run works on your machine with the file store — free, but only while your Mac is awake:
+No cloud, no cost, no database — the file store is the default. A `launchd` agent triggers the run on
+weekdays. Scripts are in [`scripts/`](../scripts):
 
 ```bash
-mvn -q spring-boot:run -Dspring-boot.run.arguments="--trade-sentinel.mode=paper --trade-sentinel.broker=paper"
+./scripts/install-launchd.sh
 ```
 
-Schedule that line with `launchd` (macOS) or `cron` once a day. It persists to `data/paper-state.json`
-and resumes exactly like the cloud version.
+That installs `~/Library/LaunchAgents/com.amitrangralabs.trade-sentinel.paper.plist`, which runs
+[`scripts/paper-daily.sh`](../scripts/paper-daily.sh) **Mon–Fri at 22:30 local time** (after the US
+close). State persists to `data/paper-state.json` and resumes exactly like the cloud version; each
+run's output is appended to `data/paper-daily.log`.
+
+- **Watch it:** `tail -f data/paper-daily.log` — every run ends with the status block.
+- **Run it now** (don't wait for the schedule): `./scripts/paper-daily.sh`
+- **Change the time:** `TS_HOUR=18 TS_MINUTE=0 ./scripts/install-launchd.sh` (re-run to refresh).
+- **Pick the JDK:** the script finds a Java 26 runtime itself (sdkman, `JAVA_HOME`, `java_home`, or
+  `PATH`); override with `TS_JAVA=/path/to/jdk26/bin/java`.
+- **Reset the record:** `rm data/paper-state.json` — the next run starts fresh.
+- **Uninstall:** `./scripts/uninstall-launchd.sh` (keeps your data and logs).
+
+The one caveat: `launchd` only fires while your Mac is awake and logged in. If it's asleep at 22:30 the
+run is skipped that day — it simply catches up the missed sessions on the next run, because the agent
+advances through *every* unprocessed day, not just one.
