@@ -86,6 +86,21 @@ run's output is appended to `data/paper-daily.log`.
 - **Reset the record:** `rm data/paper-state.json` — the next run starts fresh.
 - **Uninstall:** `./scripts/uninstall-launchd.sh` (keeps your data and logs).
 
+### Replaying past data
+
+The same script can replay historical data instead of fetching live — useful to see a full track
+record build up without waiting day by day. Use the bundled offline history (`csv`, covering
+2023‑01‑02 → 2024‑12‑27), a separate state file so it won't touch your live record, and `TS_AS_OF` as
+a stand‑in "today":
+
+```bash
+TS_DATA_SOURCE=csv TS_AS_OF=2024-12-27 TS_STATE=data/paper-replay.json ./scripts/paper-daily.sh
+```
+
+Run it again with a later `TS_AS_OF` (same `TS_STATE`) to step forward from where it stopped, exactly
+as the daily job does. To pull an older Yahoo window instead of the CSV, pass flags through, e.g.
+`TS_AS_OF=2023-06-30 ./scripts/paper-daily.sh --trade-sentinel.yahoo.from=2022-01-01`.
+
 The one caveat: `launchd` only fires while your Mac is awake and logged in. If it's asleep at 22:30 the
 run is skipped that day — it simply catches up the missed sessions on the next run, because the agent
 advances through *every* unprocessed day, not just one.

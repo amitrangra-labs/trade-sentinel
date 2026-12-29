@@ -5,6 +5,17 @@
 #
 # It needs a Java 26 runtime. A launchd job inherits none of your shell environment (no sdkman, no
 # JAVA_HOME), so this resolves a JDK 26 itself. Override with TS_JAVA=/path/to/java if needed.
+#
+# Defaults suit the live daily run. Override via environment variables to replay PAST data:
+#   TS_DATA_SOURCE  yahoo (default, live) | csv (bundled offline history, 2023-01-02..2024-12-27)
+#   TS_AS_OF        pretend "today" is this date (YYYY-MM-DD); only sessions up to it are processed
+#   TS_STATE        state file path (use a separate one for replays so it won't touch the live record)
+#   TS_SYMBOLS      comma-separated tickers (default AAPL,MSFT,SPY; ignored by the csv source)
+#   TS_CAPITAL      starting capital (default 10000)
+# Any extra arguments are passed straight through, e.g. --trade-sentinel.yahoo.from=2022-01-01
+#
+# Replay the bundled history in one go:
+#   TS_DATA_SOURCE=csv TS_AS_OF=2024-12-27 TS_STATE=data/paper-replay.json ./scripts/paper-daily.sh
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -40,11 +51,15 @@ if [ ! -f "$JAR" ]; then
     "$REPO/mvnw" -q -B -ntp -DskipTests package
 fi
 
+args=(
+    --trade-sentinel.mode=paper
+    --trade-sentinel.broker=paper
+    --trade-sentinel.data-source="${TS_DATA_SOURCE:-yahoo}"
+    --trade-sentinel.yahoo.symbols="${TS_SYMBOLS:-AAPL,MSFT,SPY}"
+    --trade-sentinel.initial-capital="${TS_CAPITAL:-10000}"
+    --trade-sentinel.paper.state-path="${TS_STATE:-$REPO/data/paper-state.json}"
+)
+[ -n "${TS_AS_OF:-}" ] && args+=(--trade-sentinel.paper.as-of="$TS_AS_OF")
+
 echo "=== $(date '+%Y-%m-%d %H:%M:%S %z') ==="
-exec "$JAVA" -jar "$JAR" \
-    --trade-sentinel.mode=paper \
-    --trade-sentinel.broker=paper \
-    --trade-sentinel.data-source=yahoo \
-    --trade-sentinel.yahoo.symbols=AAPL,MSFT,SPY \
-    --trade-sentinel.initial-capital=10000 \
-    --trade-sentinel.paper.state-path="$REPO/data/paper-state.json"
+exec "$JAVA" -jar "$JAR" "${args[@]}" "$@"
