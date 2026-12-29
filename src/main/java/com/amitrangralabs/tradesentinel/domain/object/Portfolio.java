@@ -31,6 +31,11 @@ public final class Portfolio {
         return new Portfolio(cash, Map.of(), Money.ZERO);
     }
 
+    /** Rehydrate a portfolio from a persisted snapshot (cash, open positions, cumulative realized P&amp;L). */
+    public static Portfolio of(Money cash, Map<Instrument, Position> positions, Money realized) {
+        return new Portfolio(cash, positions, realized);
+    }
+
     public Money cash() {
         return cash;
     }

@@ -2,6 +2,7 @@ package com.amitrangralabs.tradesentinel.adapter.in.config;
 
 import com.amitrangralabs.tradesentinel.adapter.in.BacktestRunner;
 import com.amitrangralabs.tradesentinel.adapter.in.OverfittingRunner;
+import com.amitrangralabs.tradesentinel.adapter.in.PaperRunner;
 import com.amitrangralabs.tradesentinel.adapter.in.WalkForwardRunner;
 import com.amitrangralabs.tradesentinel.adapter.out.NoOpAuditLog;
 import com.amitrangralabs.tradesentinel.domain.object.Money;
@@ -15,18 +16,24 @@ import com.amitrangralabs.tradesentinel.domain.service.DailyCycle;
 import com.amitrangralabs.tradesentinel.domain.service.ExitPolicy;
 import com.amitrangralabs.tradesentinel.domain.service.MovingAverageCrossStrategy;
 import com.amitrangralabs.tradesentinel.domain.service.OverfittingEngine;
+import com.amitrangralabs.tradesentinel.domain.service.PaperTradingSession;
 import com.amitrangralabs.tradesentinel.domain.service.RiskGate;
 import com.amitrangralabs.tradesentinel.domain.service.ScorecardCalculator;
 import com.amitrangralabs.tradesentinel.domain.service.StrategyEngine;
+import com.amitrangralabs.tradesentinel.domain.service.TradingDayStep;
 import com.amitrangralabs.tradesentinel.domain.service.WalkForwardEngine;
 import com.amitrangralabs.tradesentinel.port.AuditLog;
 import com.amitrangralabs.tradesentinel.port.BrokerGateway;
 import com.amitrangralabs.tradesentinel.port.MarketDataProvider;
+import com.amitrangralabs.tradesentinel.port.PaperStateStore;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -154,6 +161,50 @@ public class InboundConfig {
         int partitions = env.getProperty("trade-sentinel.overfitting.partitions", Integer.class, 10);
         return new OverfittingRunner(active, overfittingEngine, initialCapital, riskParameters,
                 successCriteria, walkForwardParameters, partitions);
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Paper trading (Stage 3: forward, wall-clock, persistent track record)
+    // ---------------------------------------------------------------------------------------------
+
+    /** "Today" for the paper run. Overridable via {@code trade-sentinel.paper.as-of} to replay history. */
+    @Bean
+    public Clock paperClock(Environment env) {
+        String asOf = env.getProperty("trade-sentinel.paper.as-of");
+        if (asOf != null && !asOf.isBlank()) {
+            LocalDate date = LocalDate.parse(asOf.trim());
+            return Clock.fixed(date.atStartOfDay(ZoneOffset.UTC).toInstant(), ZoneOffset.UTC);
+        }
+        return Clock.systemDefaultZone();
+    }
+
+    @Bean
+    public PaperTradingSession paperTradingSession(
+            MarketDataProvider marketDataProvider,
+            BrokerGateway brokerGateway,
+            DailyCycle dailyCycle,
+            ExitPolicy exitPolicy,
+            AuditLog auditLog,
+            ScorecardCalculator scorecardCalculator,
+            Environment env) {
+        int lookback = env.getProperty("trade-sentinel.lookback", Integer.class, 60);
+        TradingDayStep step = new TradingDayStep(marketDataProvider, brokerGateway, dailyCycle,
+                exitPolicy, auditLog, lookback);
+        return new PaperTradingSession(marketDataProvider, step, scorecardCalculator);
+    }
+
+    @Bean
+    public PaperRunner paperRunner(
+            PaperTradingSession paperTradingSession,
+            PaperStateStore paperStateStore,
+            Clock paperClock,
+            Money initialCapital,
+            RiskParameters riskParameters,
+            SuccessCriteria successCriteria,
+            Environment env) {
+        boolean active = "paper".equalsIgnoreCase(env.getProperty("trade-sentinel.mode", "backtest"));
+        return new PaperRunner(active, paperTradingSession, paperStateStore, paperClock,
+                initialCapital, riskParameters, successCriteria);
     }
 
     private static int[] ints(String csv) {

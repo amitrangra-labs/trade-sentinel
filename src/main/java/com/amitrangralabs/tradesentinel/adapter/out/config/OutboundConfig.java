@@ -2,6 +2,7 @@ package com.amitrangralabs.tradesentinel.adapter.out.config;
 
 import com.amitrangralabs.tradesentinel.adapter.out.BacktestBroker;
 import com.amitrangralabs.tradesentinel.adapter.out.CsvMarketDataProvider;
+import com.amitrangralabs.tradesentinel.adapter.out.JsonPaperStateStore;
 import com.amitrangralabs.tradesentinel.adapter.out.PaperBroker;
 import com.amitrangralabs.tradesentinel.adapter.out.Slf4jAuditLog;
 import com.amitrangralabs.tradesentinel.adapter.out.YahooChartParser;
@@ -13,6 +14,7 @@ import com.amitrangralabs.tradesentinel.domain.object.Money;
 import com.amitrangralabs.tradesentinel.port.AuditLog;
 import com.amitrangralabs.tradesentinel.port.BrokerGateway;
 import com.amitrangralabs.tradesentinel.port.MarketDataProvider;
+import com.amitrangralabs.tradesentinel.port.PaperStateStore;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -112,5 +114,12 @@ public class OutboundConfig {
     @Bean
     public AuditLog auditLog() {
         return new Slf4jAuditLog();
+    }
+
+    /** Durable JSON snapshot of the forward paper run, so a track record survives process restarts. */
+    @Bean
+    public PaperStateStore paperStateStore(Environment env) {
+        String path = env.getProperty("trade-sentinel.paper.state-path", "data/paper-state.json");
+        return new JsonPaperStateStore(Path.of(path));
     }
 }

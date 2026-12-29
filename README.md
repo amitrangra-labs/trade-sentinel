@@ -129,6 +129,34 @@ On the same grid, the best config's annualised Sharpe of **0.73** looks respecta
 A naive reader stops at "Sharpe 0.73, ship it." DSR accounts for the nine configs tried and the fat
 tails and says the edge is indistinguishable from luck. That gap is the entire point of the project.
 
+## Stage 3: forward paper trading
+
+The backtest and the diagnostics all look *backwards*. Stage 3 is the agent running *forwards*, in
+wall-clock time, against a `PaperBroker` — the workflow the project is built for: fund it on paper,
+let it run for a week or a month, watch the track record, tweak, repeat; connect real capital only
+once satisfied. Run it once a day (by cron/launchd or by hand); it persists its state to JSON and
+resumes, so the record accumulates across restarts.
+
+```bash
+mvn spring-boot:run -Dspring-boot.run.arguments="--trade-sentinel.mode=paper --trade-sentinel.broker=paper --trade-sentinel.data-source=yahoo --trade-sentinel.yahoo.symbols=AAPL,MSFT,SPY --trade-sentinel.yahoo.cache-path=data/yahoo-bars.csv --trade-sentinel.paper.state-path=data/paper-state.json"
+```
+
+Critically, the forward run reuses the **exact same** `TradingDayStep` the backtest replays — the
+same decide-on-close / fill-next-open timing — so a run split across restarts reproduces an
+uninterrupted one bit for bit. Replaying the cached data day by day (via `paper.as-of`):
+
+```
+run 1 (fresh,   --as-of 2024-06-28): processed 374 sessions, equity 10,651.25
+run 2 (resumed, --as-of 2024-12-31): resuming from 2024-06-28, processed 128 NEW sessions
+                                     -> 502 days, 15 trades, +9.20%, profit factor 2.94
+run 3 (resumed, --as-of 2024-12-31): "No new trading sessions — nothing to do."
+```
+
+Those resumed totals match the one-shot backtest on the same data exactly: persistence is faithful,
+and re-running the same day is a no-op. (The scorecard *passes* here — but the overfitting
+diagnostics above already told us that is a single bull-market regime, not an edge. Stage 3 proves
+the *machinery* works forward in time; it does not change the verdict on the strategy.)
+
 ## Architecture
 
 Strict hexagonal, framework-free domain, explicit Spring wiring only (no stereotype annotations, no
@@ -164,8 +192,9 @@ drop in behind the same `BrokerGateway` for Stage 4.
 Stage 1 complete: event-driven backtester, risk gate, fixed & trailing exits, cooldown re-entry
 policy, pessimistic cost model, scorecard, the paper-broker seam, a **keyless Yahoo Finance daily
 data adapter** (with disk caching), a **walk-forward (out-of-sample) harness** with walk-forward
-efficiency, and **overfitting diagnostics** (Deflated Sharpe Ratio + Probability of Backtest
-Overfitting via CSCV) — 49 tests, CI green.
+efficiency, **overfitting diagnostics** (Deflated Sharpe Ratio + Probability of Backtest Overfitting
+via CSCV), and a **forward paper-trading engine** (Stage 3) with persistent, resumable state that
+reuses the backtest's exact per-day step — 55 tests, CI green.
 
 > A run on real 2023–2024 data for a few large-caps will often show a *passing* scorecard. Resist the
 > excitement: two years of a tech-led bull market is a single favourable regime on hand-picked
