@@ -159,6 +159,9 @@ the *machinery* works forward in time; it does not change the verdict on the str
 
 ## Architecture
 
+**New here? Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** for a top-down walkthrough of the code
+and the control flow (the shared per-day loop, how the four modes wrap it, and how it all wires up).
+
 Strict hexagonal, framework-free domain, explicit Spring wiring only (no stereotype annotations, no
 `@Autowired` — every bean is built by hand in the three `*Config` classes).
 
