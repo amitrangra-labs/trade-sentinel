@@ -4,6 +4,7 @@ import com.amitrangralabs.tradesentinel.adapter.out.BacktestBroker;
 import com.amitrangralabs.tradesentinel.adapter.out.CsvMarketDataProvider;
 import com.amitrangralabs.tradesentinel.adapter.out.JsonPaperStateStore;
 import com.amitrangralabs.tradesentinel.adapter.out.PaperBroker;
+import com.amitrangralabs.tradesentinel.adapter.out.PostgresPaperStateStore;
 import com.amitrangralabs.tradesentinel.adapter.out.Slf4jAuditLog;
 import com.amitrangralabs.tradesentinel.adapter.out.YahooChartParser;
 import com.amitrangralabs.tradesentinel.adapter.out.YahooFinanceClient;
@@ -116,9 +117,26 @@ public class OutboundConfig {
         return new Slf4jAuditLog();
     }
 
-    /** Durable JSON snapshot of the forward paper run, so a track record survives process restarts. */
+    /**
+     * Where the forward paper run persists its track record. {@code trade-sentinel.paper.store}:
+     * <ul>
+     *   <li>{@code file} (default) — one JSON file at {@code paper.state-path}; good locally or on a
+     *       host with a persistent disk;</li>
+     *   <li>{@code postgres} — a row in Postgres, for a Render cron job (ephemeral disk). The
+     *       connection comes from {@code paper.database-url} or, failing that, the {@code DATABASE_URL}
+     *       environment variable Render injects from the database.</li>
+     * </ul>
+     */
     @Bean
     public PaperStateStore paperStateStore(Environment env) {
+        if ("postgres".equalsIgnoreCase(env.getProperty("trade-sentinel.paper.store", "file"))) {
+            String url = env.getProperty("trade-sentinel.paper.database-url");
+            if (url == null || url.isBlank()) {
+                url = System.getenv("DATABASE_URL");
+            }
+            String accountId = env.getProperty("trade-sentinel.paper.account-id", "default");
+            return PostgresPaperStateStore.fromDatabaseUrl(url, accountId);
+        }
         String path = env.getProperty("trade-sentinel.paper.state-path", "data/paper-state.json");
         return new JsonPaperStateStore(Path.of(path));
     }

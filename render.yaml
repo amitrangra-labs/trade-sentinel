@@ -1,0 +1,25 @@
+# Render Blueprint: run the forward paper-trading agent once a day, with durable state in Postgres.
+#
+# Deploy: push this repo to GitHub, then in Render choose New > Blueprint and select it. Render reads
+# this file to create the cron job and the database and wires DATABASE_URL between them. See DEPLOY.md.
+
+databases:
+  - name: trade-sentinel-db
+    databaseName: tradesentinel
+    user: tradesentinel
+    plan: free            # Render's free Postgres expires after ~30 days; move to a paid plan to keep it
+
+services:
+  - type: cron
+    name: trade-sentinel-paper
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: starter
+    schedule: "30 22 * * 1-5"   # 22:30 UTC, Mon-Fri — after the US market close (daily bars are in)
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: render
+      - key: DATABASE_URL         # the agent reads this to persist its track record
+        fromDatabase:
+          name: trade-sentinel-db
+          property: connectionString

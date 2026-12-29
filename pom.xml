@@ -35,6 +35,14 @@
             <artifactId>jackson-databind</artifactId>
         </dependency>
 
+        <!-- Durable paper-trading state for cloud (Render) runs; version managed by the Boot BOM.
+             Only used by PostgresPaperStateStore (mode=paper, paper.store=postgres); local runs
+             default to the file store and never touch it. -->
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+        </dependency>
+
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
