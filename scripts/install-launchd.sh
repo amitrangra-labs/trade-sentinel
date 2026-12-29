@@ -13,6 +13,7 @@ MINUTE="${TS_MINUTE:-30}"
 
 mkdir -p "$AGENTS" "$REPO/data"
 chmod +x "$SCRIPT_DIR/paper-daily.sh"
+touch "$REPO/data/paper-daily.log"   # so `tail -f` works before the first scheduled run
 
 weekday_entries=""
 for wd in 1 2 3 4 5; do   # Mon–Fri (launchd: 0/7 = Sunday)
