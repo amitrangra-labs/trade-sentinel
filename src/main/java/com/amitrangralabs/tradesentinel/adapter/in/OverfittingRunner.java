@@ -50,6 +50,8 @@ public final class OverfittingRunner implements ApplicationRunner {
         if (!active) {
             return;
         }
+        log.info("MODE: overfitting check — how likely the best result is just luck from trying many settings.");
+        log.info("      Read 'Deflated Sharpe Ratio' (> 0.95 = probably real) and 'P(backtest overfit)' (< 0.50 = ok).");
         log.info("trade-sentinel overfitting diagnostics — {} parameter sets, {} CSCV partitions",
                 parameters.grid().size(), partitions);
 

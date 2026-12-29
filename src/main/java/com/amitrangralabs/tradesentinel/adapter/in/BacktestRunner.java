@@ -48,6 +48,8 @@ public final class BacktestRunner implements ApplicationRunner {
         if (!active) {
             return;
         }
+        log.info("MODE: backtest — replay the whole price history once and score it.");
+        log.info("      Read the VERDICT at the bottom: PASS = cleared the bar, FAIL = not ready for real money.");
         log.info("trade-sentinel backtest — venue={}, capital={}, riskPerTrade={}%, minEdge/risk={}",
                 broker.name(), initialCapital, risk.riskPerTradePct() * 100.0, risk.minEdgeOverRisk());
 

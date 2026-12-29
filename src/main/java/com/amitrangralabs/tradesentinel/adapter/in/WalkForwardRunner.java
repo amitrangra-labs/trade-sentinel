@@ -47,6 +47,8 @@ public final class WalkForwardRunner implements ApplicationRunner {
         if (!active) {
             return;
         }
+        log.info("MODE: walk-forward — tune the settings on older data, then grade them ONLY on newer data.");
+        log.info("      Read 'walk-forward efficiency': near/above 100% = the edge holds up; near 0 or negative = it was overfit.");
         log.info("trade-sentinel walk-forward — IS {} bars / OOS {} bars, {} parameter sets, capital {}",
                 parameters.inSampleBars(), parameters.outOfSampleBars(), parameters.grid().size(), initialCapital);
 
